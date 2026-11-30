@@ -10,6 +10,9 @@
 export function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
+export const BACKCLAZZ_URL = 'https://mooc1-api.chaoxing.com/mycourse/backclazzdata?view=json&rss=1';
+export const MOBILELEARN_ORIGIN = 'https://mobilelearn.chaoxing.com';
+
 /** Execute a credentialed fetch in the browser context, returning JSON or text. */
 export async function fetchChaoxing(page, url) {
     const urlJs = JSON.stringify(url);
@@ -21,6 +24,60 @@ export async function fetchChaoxing(page, url) {
       return text;
     }
   `);
+}
+/**
+ * Execute a credentialed fetch and preserve HTTP status, final URL, parsed JSON,
+ * and truncated non-JSON body/error diagnostics for reliable auth vs network handling.
+ */
+export async function fetchChaoxingResponse(page, url) {
+    const urlJs = JSON.stringify(url);
+    return page.evaluate(`
+    async () => {
+      try {
+        const res = await fetch(${urlJs}, { credentials: "include" });
+        const text = await res.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch {}
+        return {
+          ok: res.ok,
+          status: res.status,
+          url: res.url || "",
+          data,
+          text: data ? "" : text.slice(0, 500),
+          error: "",
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          status: 0,
+          url: "",
+          data: null,
+          text: "",
+          error: err && err.message ? String(err.message) : String(err),
+        };
+      }
+    }
+  `);
+}
+/** Detect whether a Chaoxing fetch response indicates an unauthenticated / login redirect state. */
+export function isChaoxingAuthResponse(resp) {
+    if (!resp || typeof resp !== 'object')
+        return false;
+    if (typeof resp.url === 'string' && /passport2\.chaoxing\.com\/login/i.test(resp.url)) {
+        return true;
+    }
+    if (typeof resp.text === 'string' && /passport2\.chaoxing\.com\/login|用户登录|请重新登录/i.test(resp.text)) {
+        return true;
+    }
+    const data = resp.data;
+    if (data && typeof data === 'object') {
+        const msg = String(data.msg ?? data.errorMsg ?? '');
+        if (/请重新登录|未登录|login/i.test(msg))
+            return true;
+        if (data.result === 0 && data.status === false)
+            return true;
+    }
+    return false;
 }
 /** Format a timestamp (seconds or milliseconds or date string) to YYYY-MM-DD HH:mm. */
 export function formatTimestamp(ts) {
@@ -56,12 +113,13 @@ export function workStatusLabel(status) {
     const str = String(status).trim();
     return str || '未知';
 }
-/** Fetch enrolled course list via backclazzdata JSON API. */
-export async function getCourses(page) {
-    const resp = await fetchChaoxing(page, 'https://mooc1-api.chaoxing.com/mycourse/backclazzdata?view=json&rss=1');
+/** Parse backclazzdata JSON payload into normalized course descriptors. */
+export function parseBackclazzCourses(resp) {
     if (!resp || typeof resp !== 'object')
         return [];
     const channelList = resp.channelList ?? [];
+    if (!Array.isArray(channelList))
+        return [];
     const courses = [];
     for (const channel of channelList) {
         const content = channel?.content;
@@ -70,18 +128,33 @@ export async function getCourses(page) {
         const courseData = content.course?.data;
         if (!Array.isArray(courseData))
             continue;
+        const rawState = Number(content.state ?? 0);
+        const state = Number.isFinite(rawState) ? rawState : 0;
         for (const c of courseData) {
             courses.push({
                 courseId: String(c.id ?? ''),
                 classId: String(content.id ?? ''),
                 cpi: String(channel.cpi ?? ''),
                 title: String(c.name ?? ''),
+                state,
             });
         }
     }
     return courses;
 }
+/** Fetch enrolled course list via backclazzdata JSON API. */
+export async function getCourses(page) {
+    const resp = await fetchChaoxing(page, BACKCLAZZ_URL);
+    return parseBackclazzCourses(resp);
+}
 // ── Session & course entry ───────────────────────────────────────────
+/** Ensure the browser page is on the mobilelearn.chaoxing.com origin for same-origin activelist calls. */
+export async function initMobileLearnSession(page) {
+    const origin = await page.evaluate('typeof location !== "undefined" ? location.origin : ""');
+    if (origin !== MOBILELEARN_ORIGIN) {
+        await page.goto(`${MOBILELEARN_ORIGIN}/`);
+    }
+}
 /** Navigate to the interaction page to establish a Chaoxing session. */
 export async function initSession(page) {
     await page.goto('https://mooc2-ans.chaoxing.com/mooc2-ans/visit/interaction');

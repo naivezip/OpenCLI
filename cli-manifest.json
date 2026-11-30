@@ -5347,6 +5347,79 @@
   },
   {
     "site": "chaoxing",
+    "name": "tasks",
+    "description": "学习通课程任务（课堂活动）列表",
+    "access": "read",
+    "domain": "mobilelearn.chaoxing.com",
+    "strategy": "cookie",
+    "browser": true,
+    "args": [
+      {
+        "name": "course",
+        "type": "string",
+        "required": false,
+        "help": "按课程名过滤（模糊匹配，自动包含已结课课程）"
+      },
+      {
+        "name": "status",
+        "type": "string",
+        "default": "all",
+        "required": false,
+        "help": "按状态过滤（默认 all 仅含进行中与已结束；upcoming 拉取未开始任务）",
+        "choices": [
+          "all",
+          "ongoing",
+          "finished",
+          "upcoming"
+        ]
+      },
+      {
+        "name": "type",
+        "type": "string",
+        "required": false,
+        "help": "按任务类型过滤（支持中文关键字或英文别名，如 签到/signin、AI实践/实验/practice、测验/quiz、讨论/discuss、分组任务/group、问卷/survey、投票/vote、抢答/rush、选人/pick、评分/rate、通知/notice、签退/signout）"
+      },
+      {
+        "name": "all-courses",
+        "type": "boolean",
+        "default": false,
+        "required": false,
+        "help": "包含已结课课程"
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "default": 20,
+        "required": false,
+        "help": "最大返回数量"
+      },
+      {
+        "name": "timeout",
+        "type": "int",
+        "default": 90,
+        "required": false,
+        "help": "Max seconds for the overall command (default: 90)"
+      }
+    ],
+    "columns": [
+      "rank",
+      "id",
+      "course",
+      "type",
+      "title",
+      "status",
+      "deadline",
+      "start_time",
+      "end_time",
+      "url"
+    ],
+    "type": "js",
+    "modulePath": "chaoxing/tasks.js",
+    "sourceFile": "chaoxing/tasks.js",
+    "navigateBefore": "https://mobilelearn.chaoxing.com"
+  },
+  {
+    "site": "chaoxing",
     "name": "whoami",
     "description": "Show the current logged-in chaoxing account",
     "access": "read",
